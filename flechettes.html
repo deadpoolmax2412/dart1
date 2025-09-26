@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<title>Simulateur de lancers de fléchettes aléatoires</title>
+<style>
+  body { font-family: Arial, sans-serif; display:flex; gap:20px; padding:20px; }
+  #left { max-width:640px; }
+  canvas { border:1px solid #ccc; background:#fff; display:block; }
+  button { margin-right:8px; }
+  #results { white-space:pre-wrap; margin-top:10px; max-height:360px; overflow:auto; background:#f9f9f9; padding:8px; border:1px solid #eee; }
+  label { display:inline-block; margin-right:8px; }
+  input[type=number] { width:70px; }
+</style>
+</head>
+<body>
+  <div id="left">
+    <canvas id="board" width="600" height="600"></canvas>
+    <div style="margin-top:8px;">
+      <label>Nombre de lancers : <input id="count" type="number" value="1" min="1" max="1000"></label>
+      <button id="throwBtn">Lancer</button>
+      <button id="clearBtn">Effacer</button>
+      <label><input id="uniform" type="checkbox" checked> distribution uniforme sur la cible</label>
+    </div>
+    <div id="results"></div>
+  </div>
+  <div id="right">
+    <h3>Instructions</h3>
+    <p>Clique sur <b>Lancer</b> pour générer des lancers aléatoires. La case <i>distribution uniforme</i> place chaque point uniformément sur la surface du disque (simule un lancé véritablement aléatoire sur la cible). Décoche si tu veux une distribution selon l'angle uniforme mais rayon uniforme (moins réaliste).</p>
+    <p>Chaque lancer indique : position (x,y), zone (single/double/triple/bull), et score obtenu. La cible est une représentation standard (20 en haut).</p>
+  </div>
+
+<script>
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const cx = W/2, cy = H/2;
+const R = Math.min(W,H)/2 * 0.95;
+
+// ordre des secteurs en partant de 12h et dans le sens horaire
+const sectors = [20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+
+function drawBoard(){
+  ctx.clearRect(0,0,W,H);
+  // anneaux (proportions approximatives)
+  const rDoubleOuter = R * 0.93;
+  const rDoubleInner = R * 0.90;
+  const rTripleOuter = R * 0.62;
+  const rTripleInner = R * 0.59;
+  const rBullOuter = R * 0.08;
+  const rBullInner = R * 0.04;
+
+  // dessiner segments (alternance des couleurs)
+  for(let i=0;i<20;i++){
+    const a1 = -Math.PI/2 + i * (2*Math.PI/20);
+    const a2 = a1 + 2*Math.PI/20;
+    // big single (entre bord extérieur et anneau double)
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx,cy, rDoubleOuter, a1, a2);
+    ctx.closePath();
+    ctx.fillStyle = (i%2===0) ? '#fff':'#f6f6f6';
+    ctx.fill();
+    // double ring
+    ctx.beginPath();
+    ctx.arc(cx,cy, rDoubleOuter, a1, a2);
+    ctx.arc(cx,cy, rDoubleInner, a2, a1, true);
+    ctx.closePath();
+    ctx.fillStyle = (i%2===0) ? '#006400':'#8b0000'; // dark green / dark red
+    ctx.fill();
+    // single area inner (entre triple et inner bull)
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx,cy, rTripleOuter, a1, a2);
+    ctx.closePath();
+    ctx.fillStyle = (i%2===0) ? '#fff':'#f6f6f6';
+    ctx.fill();
+    // triple ring
+    ctx.beginPath();
+    ctx.arc(cx,cy, rTripleOuter, a1, a2);
+    ctx.arc(cx,cy, rTripleInner, a2, a1, true);
+    ctx.closePath();
+    ctx.fillStyle = (i%2===0) ? '#006400':'#8b0000';
+    ctx.fill();
+  }
+
+  // dessiner cercles intérieurs (nettoyage)
+  ctx.beginPath();
+  ctx.arc(cx,cy, rBullOuter, 0,2*Math.PI);
+  ctx.fillStyle = '#009900'; // outer bull green
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx,cy, rBullInner, 0,2*Math.PI);
+  ctx.fillStyle = '#ff0000'; // inner bull red
+  ctx.fill();
+
+  // contours
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx,cy, rDoubleOuter,0,2*Math.PI); ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx,cy, rDoubleInner,0,2*Math.PI); ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx,cy, rTripleOuter,0,2*Math.PI); ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx,cy, rTripleInner,0,2*Math.PI); ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx,cy, rBullOuter,0,2*Math.PI); ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx,cy, rBullInner,0,2*Math.PI); ctx.stroke();
+
+  // centre
+  ctx.fillStyle = 'rgba(0,0,0,0.05)';
+  ctx.beginPath(); ctx.arc(cx,cy,3,0,2*Math.PI); ctx.fill();
+
+  // labels des secteurs (petits)
+  ctx.fillStyle = '#000';
+  ctx.font = '14px Arial';
+  for(let i=0;i<20;i++){
+    const angle = -Math.PI/2 + (i+0.5)*(2*Math.PI/20);
+    const tx = cx + Math.cos(angle) * (R * 0.78);
+    const ty = cy + Math.sin(angle) * (R * 0.78);
+    ctx.save();
+    ctx.translate(tx,ty);
+    ctx.rotate(angle + Math.PI/2);
+    ctx.textAlign = 'center';
+    ctx.fillText(String(sectors[i]), 0, 0);
+    ctx.restore();
+  }
+}
+
+function randPointOnCircle(uniform=true){
+  // retourne un point (x,y) dans le disque de rayon R (coord par rapport au centre)
+  let r, theta = Math.random()*2*Math.PI;
+  if(uniform){
+    // densité uniforme sur la surface : r = sqrt(u)*R
+    r = Math.sqrt(Math.random()) * R;
+  } else {
+    // r uniform entre 0 et R (moins réaliste)
+    r = Math.random() * R;
+  }
+  const x = r * Math.cos(theta);
+  const y = r * Math.sin(theta);
+  return {x,y,r,theta};
+}
+
+function scoreFromXY(px,py){
+  const dx = px - cx;
+  const dy = py - cy;
+  const r = Math.sqrt(dx*dx + dy*dy);
+  // thresholds must match drawing proportions:
+  const rDoubleOuter = R * 0.93;
+  const rDoubleInner = R * 0.90;
+  const rTripleOuter = R * 0.62;
+  const rTripleInner = R * 0.59;
+  const rBullOuter = R * 0.08;
+  const rBullInner = R * 0.04;
+
+  if(r <= rBullInner) return {label:'Inner Bull', points:50};
+  if(r <= rBullOuter) return {label:'Outer Bull', points:25};
+  if(r > rDoubleOuter) return {label:'Miss (outside)', points:0};
+
+  // angle to determine sector (angle 0 = to the right; we want 0 at top)
+  let angle = Math.atan2(dy, dx); // -PI..PI, 0 at +x axis
+  // convert so 0 = top (-PI/2) and clockwise positive:
+  // angleTopClockwise = (angle - (-PI/2)) => angle + PI/2; then convert to positive and clockwise by flipping sign?
+  let a = angle + Math.PI/2; // now 0 is top, increases going rightwards (clockwise)
+  if(a < 0) a += 2*Math.PI;
+  // sector index:
+  const sectorWidth = 2*Math.PI / 20;
+  const idx = Math.floor(a / sectorWidth) % 20;
+  const base = sectors[idx];
+
+  // determine ring:
+  if(r >= rDoubleInner && r <= rDoubleOuter) return {label:'Double ' + base, points: base*2};
+  if(r >= rTripleInner && r <= rTripleOuter) return {label:'Triple ' + base, points: base*3};
+  // otherwise single
+  return {label:'Single ' + base, points: base};
+}
+
+function drawPoint(px,py, color='#000'){
+  ctx.beginPath();
+  ctx.fillStyle = color;
+  ctx.arc(px,py,6,0,2*Math.PI);
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+drawBoard();
+
+document.getElementById('throwBtn').addEventListener('click', ()=>{
+  const n = Math.min(1000, Math.max(1, parseInt(document.getElementById('count').value || '1')));
+  const uniform = document.getElementById('uniform').checked;
+  const resultsDiv = document.getElementById('results');
+  let output = '';
+  // redraw board fresh, then overlay points
+  drawBoard();
+  let total = 0;
+  for(let i=0;i<n;i++){
+    const p = randPointOnCircle(uniform);
+    const px = cx + p.x;
+    const py = cy + p.y;
+    const sc = scoreFromXY(px,py);
+    drawPoint(px,py, i===0 ? '#0000ff' : '#ff6600');
+    output += `Lancer ${i+1}: x=${(p.x).toFixed(1)}, y=${(p.y).toFixed(1)} — ${sc.label} => ${sc.points}\n`;
+    total += sc.points;
+  }
+  if(n>1) output += `\nTotal des ${n} lancers : ${total}\nMoyenne : ${(total/n).toFixed(2)}\n`;
+  resultsDiv.textContent = output;
+});
+
+document.getElementById('clearBtn').addEventListener('click', ()=>{
+  drawBoard();
+  document.getElementById('results').textContent = '';
+});
+</script>
+</body>
+</html>
